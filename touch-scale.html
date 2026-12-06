@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Весы">
+<title>Touch Scale</title>
+<style>
+  *{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#fff;font-family:-apple-system,system-ui,sans-serif;overflow:hidden;touch-action:none}
+  #pad{position:absolute;inset:0 0 150px 0;display:flex;align-items:center;justify-content:center;text-align:center;color:#9aa;padding:24px;font-size:14px;line-height:1.4}
+  #bar{position:absolute;left:0;right:0;bottom:0;height:150px;background:#1fc6e6;color:#fff;padding-bottom:env(safe-area-inset-bottom)}
+  #val{font-size:48px;font-weight:300;text-align:center;padding-top:14px}
+  #row{position:absolute;bottom:env(safe-area-inset-bottom);left:0;right:0;display:flex;height:64px}
+  button,select{font:inherit;border:0;color:#fff;background:#2ecc40;flex:1;font-size:20px}
+  select{background:#19b3d1;font-size:14px;padding:0 8px}
+  #cal{background:#0e8fa8;flex:.6;font-size:16px}
+</style>
+</head>
+<body>
+<div id="pad"><div id="msg">Положи на экран что-то токопроводящее (фрукт, овощ). Не клади острое — поцарапает экран.</div></div>
+<div id="bar">
+  <div id="val">0.0 g</div>
+  <div id="row">
+    <button id="tare">Tare</button>
+    <button id="cal">Калибр.</button>
+    <select id="sens">
+      <option value="0.6">Low</option>
+      <option value="1" selected>Medium</option>
+      <option value="1.5">High</option>
+    </select>
+  </div>
+</div>
+<script>
+// K: сколько грамм соответствует force = 1.0 (максимум 3D Touch ~ 385 г). Подгоняется калибровкой.
+let K = 385, tareOffset = 0, shown = 0, supported = null;
+try { K = parseFloat(localStorage.getItem('K')) || K } catch(e){}
+
+const val = document.getElementById('val'), msg = document.getElementById('msg');
+const sens = document.getElementById('sens');
+let raw = 0; // текущая сумма сил по всем касаниям (в граммах)
+
+function update(e){
+  let f = 0;
+  for (const t of e.touches) f += (t.force || 0);
+  if (e.touches.length && supported === null){
+    supported = f > 0 && f < 1;           // на устройствах без силы касания force = 0 (или ровно 1)
+    if (!supported) msg.textContent = 'Этот телефон не отдаёт силу нажатия (нужен iPhone с 3D Touch: 6s–XS).';
+  }
+  raw = f * K * parseFloat(sens.value);
+}
+['touchstart','touchmove','touchend','touchcancel'].forEach(n =>
+  document.addEventListener(n, e => { e.preventDefault(); update(e) }, {passive:false}));
+
+// сглаживание
+setInterval(() => {
+  const target = Math.max(0, raw - tareOffset);
+  shown += (target - shown) * 0.35;
+  val.textContent = (shown < 0.05 ? 0 : shown).toFixed(1) + ' g';
+}, 50);
+
+document.getElementById('tare').addEventListener('touchstart', e => { e.stopPropagation(); tareOffset = raw; });
+document.getElementById('cal').addEventListener('touchstart', e => {
+  e.stopPropagation();
+  // жми «Калибр.» ОДНОЙ рукой, пока предмет лежит на экране: берём текущее показание
+  const r = raw;
+  setTimeout(() => {
+    const w = parseFloat(prompt('Вес предмета в граммах?'));
+    if (w > 0 && r > 0){ K = K * w / r; try{localStorage.setItem('K', K)}catch(e){} }
+  }, 0);
+});
+sens.addEventListener('touchstart', e => e.stopPropagation());
+</script>
+</body>
+</html>
